@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-14
+
+- The free-surface condition, run (computed 2026-12-11): the README configuration for
+  25 seeds under four problem statements — the shipped one (reproduces
+  `offset_check.json` to the digit), a traction-free top face, top face plus rollers on
+  the sides, top face plus free sides. With σ·n = 0 on the top face the top compression
+  goes 0.77 → −0.005, the gradient of σ_zz 0.82 → 0.98, the top displacement −1.00 →
+  −0.422 against the column's −0.417 (23 of 25 seeds within 3 %). The shear on the lateral
+  faces is now read directly: in the shipped statement the sides carry S̄ = 0.173 ± 0.028
+  of the weight against a gradient shortfall of 0.176, and the interior residual averages
+  −0.0025 — the 10-21 "either the faces carry 12–21 % in shear or the interior equation
+  is not met" resolves to the first. Rollers give the closed-form column to 0.024 in
+  σ_zz; free sides at this budget trade the interior (f̄_z −0.034) for the faces. ρ(PDE
+  loss, offset) = −0.70 in the shipped statement; with the top free ρ(loss, |offset|) =
+  +0.58 and ρ(loss, u_z error) = −0.14. New README section "The free surface, imposed",
+  three sentences of the two earlier sections qualified in place,
+  `results/free_surface_check.json` (100 runs), `tests/test_free_surface.py` (10 tests).
+  The condition is an option in the private solver, not the default.
+
 ## 2026-10-21
 
 - The lithostatic column again, for 25 seeds (seeds 0–4 reproduce the September runs to

@@ -160,8 +160,9 @@ condition on the free surface, which is absent, so any uniform compression added
 answer satisfies everything that is being minimised. The network picks a level by
 initialisation, which is why the same settings give a 2.1× spread in top displacement
 across seeds while the loss stays between 7 × 10⁻⁴ and 3.6 × 10⁻³ throughout, and why
-the smallest loss belongs to the worst run. Until a free-surface condition is added, the
-von Mises overlay in the screenshot is correct in shape (linear in depth, uniform across
+the smallest loss belongs to the worst run. Until a free-surface condition is added (it was,
+on 2026-12-11 — "The free surface, imposed" below; the shipped solver still runs without
+it), the von Mises overlay in the screenshot is correct in shape (linear in depth, uniform across
 each level) and wrong in magnitude by a seed-dependent factor between 1.03 and 1.9 at the
 base. That holds at the base; near the top of the seeds with the smallest offset it is
 wrong in shape as well (next section).
@@ -200,7 +201,8 @@ way: the gradient of σ_zz is 0.787 to 0.875 per unit height in every seed, neve
 column with traction-free sides must gain exactly one unit of stress per unit of depth, so
 either the lateral faces carry 12–21 % of the weight in shear (nothing on them forbids it)
 or the interior equation is not met to that accuracy; a face mean cannot tell the two
-apart. Offset and short gradient together predict 95 % ± 6 of the excess (71 to 99 %).
+apart. (Read directly on 2026-12-11: it is the shear — S̄ = 0.173 against a shortfall of
+0.176, see "The free surface, imposed" below.) Offset and short gradient together predict 95 % ± 6 of the excess (71 to 99 %).
 
 **Confinement weakens with height, and the three "best" seeds are the least confined.**
 
@@ -238,14 +240,112 @@ rewards the first while it cannot see the second. Picking the run with the lowes
 which is what a user watching the loss curve in the dock will do, picks the largest error.
 
 *What this does not show.* One configuration (300 epochs, 2,048 collocation points) and
-one problem; the fix itself — a traction condition on the top face — has not been run, so
-nothing here says how much of the offset it removes or whether the short gradient survives
-it; the shear on the lateral faces was not read, only inferred from the face-mean
-gradient; the seed sets the solver's own seed parameter, and the 25 runs share the
+one problem; the fix itself — a traction condition on the top face — was not run here (it
+is, in the next section: it removes the offset and takes the gradient to 0.98); the shear
+on the lateral faces was inferred here from the face-mean gradient (read directly in the
+next section); the seed sets the solver's own seed parameter, and the 25 runs share the
 sampling scheme.
 
 `tests/test_offset_check.py` pins every number in this section to the results file (and
 seeds 0–4 of it to `results/lithostatic_check.json`).
+
+## The free surface, imposed
+
+*Computed 2026-12-11, added 2026-12-14.* The two sections above end on the same open item:
+the top face has no traction condition, and nothing in the loss separates "the lateral
+faces carry 12–21 % of the weight in shear" from "the interior equation is not met". Both
+are now run. The private solver gained an optional traction term σ·n = 0 on the top face
+(σ_zz = σ_xz = σ_yz = 0 on z = 1) and an optional condition on the four lateral faces —
+rollers (u_n = 0, which makes the problem the closed-form column exactly) or free (σ·n = 0,
+the free-standing block) — all off by default: the application still trains the shipped
+statement. The README configuration (300 epochs, 2,048 collocation points, the face terms
+at the same weight 10 as the fixed base) was trained for seeds 0–24 under four problem
+statements; the shipped statement reproduces `results/offset_check.json` to every stored
+digit in all 25 seeds. Beside the readings of the section above, every run now reads the
+lateral shear directly: S(z) = ∫(σ_xz|ₓ₌₁ − σ_xz|ₓ₌₀) dy + ∫(σ_yz|ᵧ₌₁ − σ_yz|ᵧ₌₀) dx on 400
+points per face edge at each of the five levels, and the signed mean f̄_z of the interior
+residual on 8,192 fresh points. The vertical balance of a horizontal slab gives
+d⟨σ_zz⟩/dz = 1 − S − f̄_z, so the fitted gradient b has to equal 1 − S̄ − f̄_z if the readings
+are right. `results/free_surface_check.json` (100 runs).
+
+| problem statement | compression at the top face (closed form 0) | gradient of σ_zz (1) | σ_zz at the base (−1) | u_z at the top (−0.417) | S̄, lateral shear carried (0) | final loss |
+|---|---|---|---|---|---|---|
+| fixed base only (shipped) | 0.766 ± 0.208 (0.232 to 1.014) | 0.824 ± 0.028 (0.787 to 0.875) | −1.591 ± 0.220 | −1.003 ± 0.173 (−1.220 to −0.571) | 0.173 ± 0.028 | 6.7e-04 to 3.6e-03 |
+| + free top face | −0.005 ± 0.006 (−0.021 to 0.003) | 0.983 ± 0.007 (0.963 to 0.995) | −0.977 ± 0.010 | −0.422 ± 0.008 (−0.450 to −0.410) | 0.015 ± 0.007 | 9.6e-04 to 5.3e-03 |
+| + free top, rollers on the sides | −0.006 ± 0.010 (−0.043 to 0.006) | 0.984 ± 0.007 (0.965 to 0.998) | −0.977 ± 0.014 | −0.407 ± 0.008 (−0.422 to −0.383) | 0.014 ± 0.007 | 1.4e-03 to 1.3e-02 |
+| + free top, free sides | −0.003 ± 0.011 (−0.028 to 0.022) | 0.939 ± 0.004 (0.932 to 0.947) | −0.936 ± 0.013 | −0.457 ± 0.009 (−0.479 to −0.437) | 0.031 ± 0.003 | 3.0e-02 to 5.0e-02 |
+
+**The fix works, and the offset was all the missing condition.** With σ·n = 0 on the top
+face the top compression goes 0.77 → −0.005 (5 of 25 seeds in compression at all, 22 of 25
+within 0.01 of zero), the gradient 0.82 → 0.98, σ_zz at the base −1.59 → −0.98, von Mises at
+the base 1.07 → 0.655 (closed form 0.667) and the top displacement −1.00 → −0.422 against
+the column's −0.417: 23 of 25 within 3 % (the worst is seed 19, 7.9 % over). The largest
+error over the five levels is 0.023 ± 0.009 in σ_zz (0.010 to 0.047 over the seeds),
+0.009 ± 0.006 in u_z (0.003 to 0.034) and 0.050 ± 0.012 in von Mises. The seed-to-seed
+spread of the top displacement falls from 0.17 to 0.008.
+
+**The short gradient was lateral shear, read directly.** In the shipped statement the
+faces carry S̄ = 0.173 ± 0.028 (0.119 to 0.213 over the seeds) against a shortfall of
+1 − b = 0.176, with f̄_z of −0.0025 ± 0.0024: the balance |b − (1 − S̄ − f̄_z)| closes to
+0.011 or better in every seed. S rises from 0.150 at the base to 0.184 at z = 0.75; the
+face-mean |σ_xz|, |σ_yz| on the sides is 0.051 ± 0.014, and the top face itself carried
+|σ_xz|, |σ_yz| of 0.038 / 0.039 (0.001 once the condition is imposed). So of the two
+readings the section above could not separate, it is the first: the sides carried
+12–21 % of the weight in shear, and the interior equation held to 0.25 % of the body force
+in the mean. With the top free the sides still carry 1.5 % (S̄ = 0.015) and the gradient is
+short by the same 1.7 %; σ_xx at the top is a small horizontal tension, 0.017 to 0.074.
+
+| problem statement | fitted gradient b | S̄ | f̄_z | 1 − S̄ − f̄_z | largest \|b − (1 − S̄ − f̄_z)\| |
+|---|---|---|---|---|---|
+| fixed base only (shipped) | 0.824 ± 0.028 | 0.173 ± 0.028 | −0.003 ± 0.002 | 0.829 ± 0.028 | 0.011 |
+| + free top face | 0.983 ± 0.007 | 0.015 ± 0.007 | −0.004 ± 0.002 | 0.988 ± 0.007 | 0.012 |
+| + free top, rollers on the sides | 0.984 ± 0.007 | 0.014 ± 0.007 | −0.005 ± 0.003 | 0.991 ± 0.006 | 0.023 |
+| + free top, free sides | 0.939 ± 0.004 | 0.031 ± 0.003 | −0.034 ± 0.004 | 1.003 ± 0.005 | 0.077 |
+
+**Rollers on the sides make it the closed-form problem, and the solver finds it.**
+
+| z | σ_zz | closed form | u_z | closed form | von Mises | closed form |
+|---|---|---|---|---|---|---|
+| 0 | −0.977 ± 0.014 | −1.000 | −0.001 ± 0.007 | 0.000 | 0.645 ± 0.009 | 0.667 |
+| 0.25 | −0.737 ± 0.012 | −0.750 | −0.179 ± 0.006 | −0.182 | 0.489 ± 0.007 | 0.500 |
+| 0.5 | −0.484 ± 0.011 | −0.500 | −0.307 ± 0.006 | −0.312 | 0.325 ± 0.007 | 0.333 |
+| 0.75 | −0.234 ± 0.010 | −0.250 | −0.382 ± 0.007 | −0.391 | 0.162 ± 0.007 | 0.167 |
+| 1 | 0.001 ± 0.010 | 0.000 | −0.407 ± 0.008 | −0.417 | 0.013 ± 0.004 | 0.000 |
+
+Largest error over the five levels, per seed: σ_zz 0.024 ± 0.013 (max 0.073), u_z
+0.012 ± 0.007 (max 0.034), von Mises 0.022 ± 0.008 (max 0.049); lateral displacement
+0.4 to 1.6 % of the vertical (1 to 36 % in the shipped statement, 2 to 21 % with the top
+free alone); σ_xx / σ_zz at the base 0.340 ± 0.003 (closed form 0.333). The top
+displacement is −0.407, 2.4 % short of the column, where the free top alone is 1.3 % over;
+16 of 25 within 3 % (worst seed 23, 8.1 % short).
+
+**Free sides have no closed form, and at this budget the solver trades the interior for the
+faces.** With σ·n = 0 on all five free faces the gradient is 0.939 ± 0.004, the top
+displacement −0.457 ± 0.009 — 5 to 15 % more than the column — and the interior residual is
+now the thing not met: f̄_z −0.034 ± 0.004 (−0.041 to −0.026), balance residual −0.064 ± 0.007
+(−0.077 to −0.050), the loss 3.0 to 5.0 × 10⁻² and dominated by the side term (interior term
+3.9 × 10⁻³). Von Mises at the base 0.88 is the block's own answer, not an error. Four face
+conditions at weight 10 for 300 epochs is a weighting-and-budget statement, not a verdict on
+the free-standing block.
+
+**The loss now sees the error — partly.** The shipped statement's ρ(loss, offset) = −0.69
+holds for the interior term alone: ρ(PDE loss, offset) = −0.70 (p = 1.1 × 10⁻⁴), the number
+the section above left unreported. With the top free the loss ranks the offset the right
+way round, ρ(loss, |offset|) = +0.58 (p = 0.002), and the displacement error not at all,
+ρ = −0.14 (p = 0.50); with rollers ρ(loss, u_z error) = +0.45 (p = 0.025) and the offset has
+left the loss (ρ = −0.20, p = 0.33). Loss levels: shipped 0.7 to 3.6 × 10⁻³, free top 1.0 to
+5.3 × 10⁻³ (interior term 2.4 against 1.5 × 10⁻³ — the free surface costs interior accuracy
+at this budget), rollers 1.4 to 12.9 × 10⁻³.
+
+*What this does not show.* The face weight 10 is the fixed base's, untuned; one budget; the
+free-sides row has no closed form and is a weighting statement; S is a face mean on 400
+points per edge and f̄_z a mean on 8,192 points; the fix is an option in the private code,
+not the default, so the overlay in the screenshot is still the shipped statement's; the 25
+seeds share the sampling scheme as before. Run time on a loaded laptop: 670 to 730 s per 25
+seeds for the first three statements, 2.6 h for the free-sides statement.
+
+`tests/test_free_surface.py` pins every number in this section to the results file (and the
+shipped statement's 25 runs to `results/offset_check.json`).
 
 ## Status
 
